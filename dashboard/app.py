@@ -14,10 +14,40 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from make_demo_db import create_demo_db
 
 # ----------------------------------------------------------------- config
 ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = Path(os.environ.get("AIRTEL_DB", ROOT / "data" / "airtel.db"))
+REQUIRED_COLUMNS = {
+    "subscriber_id", "region", "circle", "connection_type", "tenure_months",
+    "status", "churn_date", "open_ticket_count",
+}
+AIRTEL_DB_ENV = os.environ.get("AIRTEL_DB")
+DB_PATH = Path(AIRTEL_DB_ENV).expanduser() if AIRTEL_DB_ENV else ROOT / "data" / "airtel.db"
+USING_DEMO_DATA = False
+
+
+def _has_subscribers_schema(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+        try:
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(subscribers)")
+            }
+            return REQUIRED_COLUMNS.issubset(columns)
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return False
+
+
+if not AIRTEL_DB_ENV and not _has_subscribers_schema(DB_PATH):
+    DB_PATH = ROOT / "data" / "demo_airtel.db"
+    if not _has_subscribers_schema(DB_PATH):
+        create_demo_db(DB_PATH)
+    USING_DEMO_DATA = True
 
 NATIONAL_REF = 23.75  # supplied national reference (%), not a target
 MIN_GROUP = 100       # groups below this show counts only, no rate
@@ -56,14 +86,32 @@ div[data-testid="stVerticalBlock"] {{gap:0.35rem;}}
 .note {{font-size:0.75rem; color:#444; background:{LIGHT}; border-radius:6px; padding:5px 10px;}}
 </style>""", unsafe_allow_html=True)
 
+if USING_DEMO_DATA:
+    st.warning(
+        "Showing synthetic demo data because no valid data/airtel.db was found. "
+        "These figures are not real Airtel results."
+    )
 
 # ------------------------------------------------------------------ data
 @st.cache_resource
 def _conn():
     if not DB_PATH.exists():
-        st.error(f"Database not found at {DB_PATH.name}. Set AIRTEL_DB or place the file in data/.")
+        st.error(f"Database not found at {DB_PATH.name}. Check the AIRTEL_DB setting.")
         st.stop()
-    return sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, check_same_thread=False)
+    connection = sqlite3.connect(
+        f"file:{DB_PATH.resolve()}?mode=ro", uri=True, check_same_thread=False
+    )
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(subscribers)")
+    }
+    if not REQUIRED_COLUMNS.issubset(columns):
+        connection.close()
+        st.error(
+            f"{DB_PATH.name} must contain a subscribers table with these columns: "
+            f"{', '.join(sorted(REQUIRED_COLUMNS))}."
+        )
+        st.stop()
+    return connection
 
 
 @st.cache_data(show_spinner=False)

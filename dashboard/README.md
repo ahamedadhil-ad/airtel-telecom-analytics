@@ -4,10 +4,11 @@ Streamlit + Plotly dashboard for the **Head of Retention** to prioritise retenti
 
 ## Setup
 ```
-pip install -r requirements.txt
+pip install -r dashboard/requirements.txt
 ```
-Place the Airtel database at `data/airtel.db` (not committed) or set `AIRTEL_DB=/path/to/db`.
-Optional layout preview with synthetic data: `python tools/make_demo_db.py`, then `AIRTEL_DB=data/demo_airtel.db`.
+Place a validated Airtel database at `data/airtel.db` (not committed) or set `AIRTEL_DB=/path/to/db`.
+When no valid database is available, the dashboard creates and clearly labels synthetic demo data.
+To generate that demo database manually, run `python dashboard/make_demo_db.py`.
 
 ## Run
 ```
@@ -32,4 +33,5 @@ streamlit run dashboard/app.py
 - Association is not causation; no claim that any offer reduced churn. Recency and roaming are not shown as churn drivers.
 
 ## Structure
-`dashboard/app.py` (all SQL via `q()`), `tools/make_demo_db.py` (synthetic preview data), `requirements.txt`.
+`dashboard/app.py` (all SQL via `q()`), `dashboard/make_demo_db.py` (synthetic preview data),
+and `dashboard/requirements.txt`.
